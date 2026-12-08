@@ -126,7 +126,7 @@ Provider claims what its settlement streams have accrued. `providerUuid` is requ
 
 Response (`MsgWithdrawResponse`): `totalAmounts`, `payoutAddress`, `withdrawalCount` (streams that paid out), `hasMore`, and `nextKey` — the opaque cursor to pass as the next request's `key`. `nextKey` is non-empty **iff** `hasMore` is `true`.
 
-The withdrawal is not atomic: each stream settles independently, and a stream that fails to settle is skipped. A withdrawal that finds nothing accrued succeeds with empty `totalAmounts`. No lease is closed by this message — a stream whose tenant has run out of credit is frozen, and the chain closes its leases at the end of a later block.
+The withdrawal is not atomic: each stream settles independently, and a stream that fails to settle is skipped. A withdrawal that finds nothing accrued succeeds with empty `totalAmounts`. No lease is closed by this message — a stream whose tenant has run out of credit is frozen, and the chain closes its leases during EndBlock, starting in the same block and potentially continuing across later blocks.
 
 ```ts
 import { MsgWithdrawResponse } from '@manifest-network/manifestjs/dist/codegen/liftedinit/billing/v1/tx';
@@ -235,7 +235,7 @@ A **stream** aggregates every `ACTIVE` lease a tenant holds with a provider in o
 
 The SDK does not decode events, but two changes in v2.5.0 affect anyone subscribing to them:
 
-- `lease_auto_closed` is now a **block event** emitted at the end of a block, not part of a transaction result. Subscribe with `tm.event='NewBlockEvents'`.
+- `lease_auto_closed` is now a **block event** emitted during EndBlock, not part of a transaction result. Subscribe with `tm.event='NewBlockEvents'`. Closures start in the block that froze the stream and are capped at 100 per block across all frozen streams, so read block events from that height onward, not from the next one.
 - `provider_withdraw` is no longer emitted. A withdrawal emits one `stream_settled` per stream that paid out, then one `batch_withdraw` summary.
 
 ## Module parameters
