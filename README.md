@@ -18,7 +18,7 @@ yarn add @manifest-network/manifestjs
 
 Compatibility:
 
-- This release (`3.0.x`) targets [`manifest-ledger` v2.3.1](https://github.com/manifest-network/manifest-ledger/releases/tag/v2.3.1).
+- This release (`5.0.x`) targets [`manifest-ledger` v2.5.0](https://github.com/manifest-network/manifest-ledger/releases/tag/v2.5.0).
 - CI builds and tests on Node 20.
 
 ## Table of contents

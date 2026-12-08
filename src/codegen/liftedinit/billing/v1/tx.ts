@@ -339,37 +339,38 @@ export interface MsgCloseLeaseResponseSDKType {
   total_settled_amounts: CoinSDKType[];
 }
 /**
- * MsgWithdraw allows a provider to withdraw from leases.
- * Two mutually exclusive modes:
- * 1. Specific leases: provide lease_uuids (1-100 UUIDs)
- * 2. Provider-wide: provide provider_uuid for paginated withdrawal from all leases
- * This is an atomic operation: all withdrawals succeed or all fail.
+ * MsgWithdraw allows a provider to withdraw what its settlement streams have
+ * accrued. Accrual is settled per (provider, tenant, denom) stream, so the
+ * cost depends on the number of streams, not the number of leases.
+ * Withdrawal is paginated over the provider's streams; each stream settles
+ * independently, and a stream that fails to settle is skipped.
  */
 export interface MsgWithdraw {
   /** sender is the provider's address or authority. */
   sender: string;
   /**
-   * lease_uuids are the UUIDs of the leases to withdraw from (1-100).
-   * Mutually exclusive with provider_uuid.
+   * lease_uuids selected individual leases to withdraw from.
+   * 
+   * Deprecated: settlement is per stream, so a single lease can no longer be
+   * withdrawn on its own. A message with a non-empty lease_uuids is rejected;
+   * use provider_uuid.
    */
+  /** @deprecated */
   leaseUuids: string[];
   /**
-   * provider_uuid enables provider-wide withdrawal mode.
-   * When set, withdraws from all active leases for this provider with pagination.
-   * Mutually exclusive with lease_uuids.
+   * provider_uuid is the UUID of the provider whose streams are withdrawn.
+   * Required.
    */
   providerUuid: string;
   /**
-   * limit is the maximum number of leases to process in provider-wide mode.
+   * limit is the maximum number of streams to settle in this message.
    * When 0, defaults to 50. Maximum allowed is 100.
-   * Ignored when lease_uuids is specified.
    */
   limit: bigint;
   /**
-   * key is an opaque pagination cursor for provider-wide mode. Echo back the
-   * next_key returned by the previous MsgWithdrawResponse to continue paging;
-   * empty starts from the beginning. Must not be set when lease_uuids is
-   * specified (rejected by ValidateBasic).
+   * key is an opaque pagination cursor. Echo back the next_key returned by the
+   * previous MsgWithdrawResponse to continue paging; empty starts from the
+   * beginning.
    */
   key: Uint8Array;
 }
@@ -378,37 +379,38 @@ export interface MsgWithdrawProtoMsg {
   value: Uint8Array;
 }
 /**
- * MsgWithdraw allows a provider to withdraw from leases.
- * Two mutually exclusive modes:
- * 1. Specific leases: provide lease_uuids (1-100 UUIDs)
- * 2. Provider-wide: provide provider_uuid for paginated withdrawal from all leases
- * This is an atomic operation: all withdrawals succeed or all fail.
+ * MsgWithdraw allows a provider to withdraw what its settlement streams have
+ * accrued. Accrual is settled per (provider, tenant, denom) stream, so the
+ * cost depends on the number of streams, not the number of leases.
+ * Withdrawal is paginated over the provider's streams; each stream settles
+ * independently, and a stream that fails to settle is skipped.
  */
 export interface MsgWithdrawAmino {
   /** sender is the provider's address or authority. */
   sender?: string;
   /**
-   * lease_uuids are the UUIDs of the leases to withdraw from (1-100).
-   * Mutually exclusive with provider_uuid.
+   * lease_uuids selected individual leases to withdraw from.
+   * 
+   * Deprecated: settlement is per stream, so a single lease can no longer be
+   * withdrawn on its own. A message with a non-empty lease_uuids is rejected;
+   * use provider_uuid.
    */
+  /** @deprecated */
   lease_uuids?: string[];
   /**
-   * provider_uuid enables provider-wide withdrawal mode.
-   * When set, withdraws from all active leases for this provider with pagination.
-   * Mutually exclusive with lease_uuids.
+   * provider_uuid is the UUID of the provider whose streams are withdrawn.
+   * Required.
    */
   provider_uuid?: string;
   /**
-   * limit is the maximum number of leases to process in provider-wide mode.
+   * limit is the maximum number of streams to settle in this message.
    * When 0, defaults to 50. Maximum allowed is 100.
-   * Ignored when lease_uuids is specified.
    */
   limit?: string;
   /**
-   * key is an opaque pagination cursor for provider-wide mode. Echo back the
-   * next_key returned by the previous MsgWithdrawResponse to continue paging;
-   * empty starts from the beginning. Must not be set when lease_uuids is
-   * specified (rejected by ValidateBasic).
+   * key is an opaque pagination cursor. Echo back the next_key returned by the
+   * previous MsgWithdrawResponse to continue paging; empty starts from the
+   * beginning.
    */
   key?: string;
 }
@@ -417,14 +419,15 @@ export interface MsgWithdrawAminoMsg {
   value: MsgWithdrawAmino;
 }
 /**
- * MsgWithdraw allows a provider to withdraw from leases.
- * Two mutually exclusive modes:
- * 1. Specific leases: provide lease_uuids (1-100 UUIDs)
- * 2. Provider-wide: provide provider_uuid for paginated withdrawal from all leases
- * This is an atomic operation: all withdrawals succeed or all fail.
+ * MsgWithdraw allows a provider to withdraw what its settlement streams have
+ * accrued. Accrual is settled per (provider, tenant, denom) stream, so the
+ * cost depends on the number of streams, not the number of leases.
+ * Withdrawal is paginated over the provider's streams; each stream settles
+ * independently, and a stream that fails to settle is skipped.
  */
 export interface MsgWithdrawSDKType {
   sender: string;
+  /** @deprecated */
   lease_uuids: string[];
   provider_uuid: string;
   limit: bigint;
@@ -432,22 +435,18 @@ export interface MsgWithdrawSDKType {
 }
 /** MsgWithdrawResponse is the response type for MsgWithdraw. */
 export interface MsgWithdrawResponse {
-  /** total_amounts is the total amounts withdrawn across all leases (one per denom). */
+  /** total_amounts is the total amounts withdrawn across the settled streams (one per denom). */
   totalAmounts: Coin[];
   /** payout_address is the address that received the funds. */
   payoutAddress: string;
-  /** withdrawal_count is the number of leases withdrawn from. */
+  /** withdrawal_count is the number of streams that paid out. */
   withdrawalCount: bigint;
-  /**
-   * has_more indicates if there are more leases to process in provider-wide mode.
-   * Always false when using lease_uuids mode.
-   */
+  /** has_more indicates if the provider has more streams to process. */
   hasMore: boolean;
   /**
    * next_key is the opaque cursor to pass as MsgWithdraw.key to fetch the next
-   * page in provider-wide mode. It is non-empty if and only if has_more is
-   * true; an empty next_key means there are no more leases. Always empty in
-   * lease_uuids mode.
+   * page. It is non-empty if and only if has_more is true; an empty next_key
+   * means there are no more streams.
    */
   nextKey: Uint8Array;
 }
@@ -457,22 +456,18 @@ export interface MsgWithdrawResponseProtoMsg {
 }
 /** MsgWithdrawResponse is the response type for MsgWithdraw. */
 export interface MsgWithdrawResponseAmino {
-  /** total_amounts is the total amounts withdrawn across all leases (one per denom). */
+  /** total_amounts is the total amounts withdrawn across the settled streams (one per denom). */
   total_amounts: CoinAmino[];
   /** payout_address is the address that received the funds. */
   payout_address?: string;
-  /** withdrawal_count is the number of leases withdrawn from. */
+  /** withdrawal_count is the number of streams that paid out. */
   withdrawal_count?: string;
-  /**
-   * has_more indicates if there are more leases to process in provider-wide mode.
-   * Always false when using lease_uuids mode.
-   */
+  /** has_more indicates if the provider has more streams to process. */
   has_more?: boolean;
   /**
    * next_key is the opaque cursor to pass as MsgWithdraw.key to fetch the next
-   * page in provider-wide mode. It is non-empty if and only if has_more is
-   * true; an empty next_key means there are no more leases. Always empty in
-   * lease_uuids mode.
+   * page. It is non-empty if and only if has_more is true; an empty next_key
+   * means there are no more streams.
    */
   next_key?: string;
 }

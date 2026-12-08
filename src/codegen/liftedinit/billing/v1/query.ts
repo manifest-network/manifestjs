@@ -1,5 +1,5 @@
 import { PageRequest, PageRequestAmino, PageRequestSDKType, PageResponse, PageResponseAmino, PageResponseSDKType } from "../../../cosmos/base/query/v1beta1/pagination";
-import { LeaseState, Params, ParamsAmino, ParamsSDKType, Lease, LeaseAmino, LeaseSDKType, CreditAccount, CreditAccountAmino, CreditAccountSDKType, leaseStateFromJSON, leaseStateToJSON } from "./types";
+import { LeaseState, Params, ParamsAmino, ParamsSDKType, Lease, LeaseAmino, LeaseSDKType, CreditAccount, CreditAccountAmino, CreditAccountSDKType, Stream, StreamAmino, StreamSDKType, leaseStateFromJSON, leaseStateToJSON } from "./types";
 import { Coin, CoinAmino, CoinSDKType } from "../../../cosmos/base/v1beta1/coin";
 import { BinaryReader, BinaryWriter } from "../../../binary";
 import { JsonSafe } from "../../../json-safe";
@@ -503,10 +503,9 @@ export interface QueryProviderWithdrawableRequest {
   /** provider_uuid is the UUID of the provider. */
   providerUuid: string;
   /**
-   * pagination defines optional pagination. Only ACTIVE leases are iterated
-   * (the only ones that can contribute a withdrawable amount). Page size
-   * defaults to 100 and is capped at 1000. Loop until pagination.next_key is
-   * empty and sum the response amounts for the provider's full withdrawable total.
+   * pagination defines optional pagination over the provider's streams. Page
+   * size defaults to 100 and is capped at 1000. Loop until pagination.next_key
+   * is empty and sum the response amounts for the provider's full withdrawable total.
    */
   pagination?: PageRequest;
 }
@@ -522,10 +521,9 @@ export interface QueryProviderWithdrawableRequestAmino {
   /** provider_uuid is the UUID of the provider. */
   provider_uuid?: string;
   /**
-   * pagination defines optional pagination. Only ACTIVE leases are iterated
-   * (the only ones that can contribute a withdrawable amount). Page size
-   * defaults to 100 and is capped at 1000. Loop until pagination.next_key is
-   * empty and sum the response amounts for the provider's full withdrawable total.
+   * pagination defines optional pagination over the provider's streams. Page
+   * size defaults to 100 and is capped at 1000. Loop until pagination.next_key
+   * is empty and sum the response amounts for the provider's full withdrawable total.
    */
   pagination?: PageRequestAmino;
 }
@@ -546,13 +544,17 @@ export interface QueryProviderWithdrawableRequestSDKType {
  * Query/ProviderWithdrawable RPC method.
  */
 export interface QueryProviderWithdrawableResponse {
-  /** amounts is the total amounts available for withdrawal across all leases (one per denom). */
+  /** amounts is the total amounts available for withdrawal across the streams of this page (one per denom). */
   amounts: Coin[];
-  /** lease_count is the number of leases with a non-zero withdrawable amount in this page. */
+  /**
+   * lease_count is the number of leases covered by the streams of this page
+   * that have a non-zero withdrawable amount. It is summed per stream, so a
+   * lease priced in several denoms is counted once per denom.
+   */
   leaseCount: bigint;
   /**
    * pagination defines the pagination in the response. A non-empty next_key
-   * means more leases remain; pass it as the next request's pagination.key.
+   * means more streams remain; pass it as the next request's pagination.key.
    */
   pagination?: PageResponse;
 }
@@ -565,13 +567,17 @@ export interface QueryProviderWithdrawableResponseProtoMsg {
  * Query/ProviderWithdrawable RPC method.
  */
 export interface QueryProviderWithdrawableResponseAmino {
-  /** amounts is the total amounts available for withdrawal across all leases (one per denom). */
+  /** amounts is the total amounts available for withdrawal across the streams of this page (one per denom). */
   amounts: CoinAmino[];
-  /** lease_count is the number of leases with a non-zero withdrawable amount in this page. */
+  /**
+   * lease_count is the number of leases covered by the streams of this page
+   * that have a non-zero withdrawable amount. It is summed per stream, so a
+   * lease priced in several denoms is counted once per denom.
+   */
   lease_count?: string;
   /**
    * pagination defines the pagination in the response. A non-empty next_key
-   * means more leases remain; pass it as the next request's pagination.key.
+   * means more streams remain; pass it as the next request's pagination.key.
    */
   pagination?: PageResponseAmino;
 }
@@ -586,6 +592,150 @@ export interface QueryProviderWithdrawableResponseAminoMsg {
 export interface QueryProviderWithdrawableResponseSDKType {
   amounts: CoinSDKType[];
   lease_count: bigint;
+  pagination?: PageResponseSDKType;
+}
+/**
+ * QueryStreamsByProviderRequest is the request type for the
+ * Query/StreamsByProvider RPC method.
+ */
+export interface QueryStreamsByProviderRequest {
+  /** provider_uuid is the UUID of the provider. */
+  providerUuid: string;
+  /** pagination defines an optional pagination for the request. */
+  pagination?: PageRequest;
+}
+export interface QueryStreamsByProviderRequestProtoMsg {
+  typeUrl: "/liftedinit.billing.v1.QueryStreamsByProviderRequest";
+  value: Uint8Array;
+}
+/**
+ * QueryStreamsByProviderRequest is the request type for the
+ * Query/StreamsByProvider RPC method.
+ */
+export interface QueryStreamsByProviderRequestAmino {
+  /** provider_uuid is the UUID of the provider. */
+  provider_uuid?: string;
+  /** pagination defines an optional pagination for the request. */
+  pagination?: PageRequestAmino;
+}
+export interface QueryStreamsByProviderRequestAminoMsg {
+  type: "/liftedinit.billing.v1.QueryStreamsByProviderRequest";
+  value: QueryStreamsByProviderRequestAmino;
+}
+/**
+ * QueryStreamsByProviderRequest is the request type for the
+ * Query/StreamsByProvider RPC method.
+ */
+export interface QueryStreamsByProviderRequestSDKType {
+  provider_uuid: string;
+  pagination?: PageRequestSDKType;
+}
+/**
+ * QueryStreamsByProviderResponse is the response type for the
+ * Query/StreamsByProvider RPC method.
+ */
+export interface QueryStreamsByProviderResponse {
+  /** streams is the list of the provider's streams. */
+  streams: Stream[];
+  /** pagination defines the pagination in the response. */
+  pagination?: PageResponse;
+}
+export interface QueryStreamsByProviderResponseProtoMsg {
+  typeUrl: "/liftedinit.billing.v1.QueryStreamsByProviderResponse";
+  value: Uint8Array;
+}
+/**
+ * QueryStreamsByProviderResponse is the response type for the
+ * Query/StreamsByProvider RPC method.
+ */
+export interface QueryStreamsByProviderResponseAmino {
+  /** streams is the list of the provider's streams. */
+  streams: StreamAmino[];
+  /** pagination defines the pagination in the response. */
+  pagination?: PageResponseAmino;
+}
+export interface QueryStreamsByProviderResponseAminoMsg {
+  type: "/liftedinit.billing.v1.QueryStreamsByProviderResponse";
+  value: QueryStreamsByProviderResponseAmino;
+}
+/**
+ * QueryStreamsByProviderResponse is the response type for the
+ * Query/StreamsByProvider RPC method.
+ */
+export interface QueryStreamsByProviderResponseSDKType {
+  streams: StreamSDKType[];
+  pagination?: PageResponseSDKType;
+}
+/**
+ * QueryStreamsByTenantRequest is the request type for the
+ * Query/StreamsByTenant RPC method.
+ */
+export interface QueryStreamsByTenantRequest {
+  /** tenant is the address of the tenant. */
+  tenant: string;
+  /** pagination defines an optional pagination for the request. */
+  pagination?: PageRequest;
+}
+export interface QueryStreamsByTenantRequestProtoMsg {
+  typeUrl: "/liftedinit.billing.v1.QueryStreamsByTenantRequest";
+  value: Uint8Array;
+}
+/**
+ * QueryStreamsByTenantRequest is the request type for the
+ * Query/StreamsByTenant RPC method.
+ */
+export interface QueryStreamsByTenantRequestAmino {
+  /** tenant is the address of the tenant. */
+  tenant?: string;
+  /** pagination defines an optional pagination for the request. */
+  pagination?: PageRequestAmino;
+}
+export interface QueryStreamsByTenantRequestAminoMsg {
+  type: "/liftedinit.billing.v1.QueryStreamsByTenantRequest";
+  value: QueryStreamsByTenantRequestAmino;
+}
+/**
+ * QueryStreamsByTenantRequest is the request type for the
+ * Query/StreamsByTenant RPC method.
+ */
+export interface QueryStreamsByTenantRequestSDKType {
+  tenant: string;
+  pagination?: PageRequestSDKType;
+}
+/**
+ * QueryStreamsByTenantResponse is the response type for the
+ * Query/StreamsByTenant RPC method.
+ */
+export interface QueryStreamsByTenantResponse {
+  /** streams is the list of the streams paid by the tenant. */
+  streams: Stream[];
+  /** pagination defines the pagination in the response. */
+  pagination?: PageResponse;
+}
+export interface QueryStreamsByTenantResponseProtoMsg {
+  typeUrl: "/liftedinit.billing.v1.QueryStreamsByTenantResponse";
+  value: Uint8Array;
+}
+/**
+ * QueryStreamsByTenantResponse is the response type for the
+ * Query/StreamsByTenant RPC method.
+ */
+export interface QueryStreamsByTenantResponseAmino {
+  /** streams is the list of the streams paid by the tenant. */
+  streams: StreamAmino[];
+  /** pagination defines the pagination in the response. */
+  pagination?: PageResponseAmino;
+}
+export interface QueryStreamsByTenantResponseAminoMsg {
+  type: "/liftedinit.billing.v1.QueryStreamsByTenantResponse";
+  value: QueryStreamsByTenantResponseAmino;
+}
+/**
+ * QueryStreamsByTenantResponse is the response type for the
+ * Query/StreamsByTenant RPC method.
+ */
+export interface QueryStreamsByTenantResponseSDKType {
+  streams: StreamSDKType[];
   pagination?: PageResponseSDKType;
 }
 /**
@@ -2592,6 +2742,406 @@ export const QueryProviderWithdrawableResponse = {
   }
 };
 GlobalDecoderRegistry.register(QueryProviderWithdrawableResponse.typeUrl, QueryProviderWithdrawableResponse);
+function createBaseQueryStreamsByProviderRequest(): QueryStreamsByProviderRequest {
+  return {
+    providerUuid: "",
+    pagination: undefined
+  };
+}
+export const QueryStreamsByProviderRequest = {
+  typeUrl: "/liftedinit.billing.v1.QueryStreamsByProviderRequest",
+  is(o: any): o is QueryStreamsByProviderRequest {
+    return o && (o.$typeUrl === QueryStreamsByProviderRequest.typeUrl || typeof o.providerUuid === "string");
+  },
+  isSDK(o: any): o is QueryStreamsByProviderRequestSDKType {
+    return o && (o.$typeUrl === QueryStreamsByProviderRequest.typeUrl || typeof o.provider_uuid === "string");
+  },
+  isAmino(o: any): o is QueryStreamsByProviderRequestAmino {
+    return o && (o.$typeUrl === QueryStreamsByProviderRequest.typeUrl || typeof o.provider_uuid === "string");
+  },
+  encode(message: QueryStreamsByProviderRequest, writer: BinaryWriter = BinaryWriter.create()): BinaryWriter {
+    if (message.providerUuid !== "") {
+      writer.uint32(10).string(message.providerUuid);
+    }
+    if (message.pagination !== undefined) {
+      PageRequest.encode(message.pagination, writer.uint32(18).fork()).ldelim();
+    }
+    return writer;
+  },
+  decode(input: BinaryReader | Uint8Array, length?: number): QueryStreamsByProviderRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseQueryStreamsByProviderRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          message.providerUuid = reader.string();
+          break;
+        case 2:
+          message.pagination = PageRequest.decode(reader, reader.uint32());
+          break;
+        default:
+          reader.skipType(tag & 7);
+          break;
+      }
+    }
+    return message;
+  },
+  fromJSON(object: any): QueryStreamsByProviderRequest {
+    return {
+      providerUuid: isSet(object.providerUuid) ? String(object.providerUuid) : "",
+      pagination: isSet(object.pagination) ? PageRequest.fromJSON(object.pagination) : undefined
+    };
+  },
+  toJSON(message: QueryStreamsByProviderRequest): JsonSafe<QueryStreamsByProviderRequest> {
+    const obj: any = {};
+    message.providerUuid !== undefined && (obj.providerUuid = message.providerUuid);
+    message.pagination !== undefined && (obj.pagination = message.pagination ? PageRequest.toJSON(message.pagination) : undefined);
+    return obj;
+  },
+  fromPartial<I extends Exact<DeepPartial<QueryStreamsByProviderRequest>, I>>(object: I): QueryStreamsByProviderRequest {
+    const message = createBaseQueryStreamsByProviderRequest();
+    message.providerUuid = object.providerUuid ?? "";
+    message.pagination = object.pagination !== undefined && object.pagination !== null ? PageRequest.fromPartial(object.pagination) : undefined;
+    return message;
+  },
+  fromAmino(object: QueryStreamsByProviderRequestAmino): QueryStreamsByProviderRequest {
+    const message = createBaseQueryStreamsByProviderRequest();
+    if (object.provider_uuid !== undefined && object.provider_uuid !== null) {
+      message.providerUuid = object.provider_uuid;
+    }
+    if (object.pagination !== undefined && object.pagination !== null) {
+      message.pagination = PageRequest.fromAmino(object.pagination);
+    }
+    return message;
+  },
+  toAmino(message: QueryStreamsByProviderRequest): QueryStreamsByProviderRequestAmino {
+    const obj: any = {};
+    obj.provider_uuid = message.providerUuid === "" ? undefined : message.providerUuid;
+    obj.pagination = message.pagination ? PageRequest.toAmino(message.pagination) : undefined;
+    return obj;
+  },
+  fromAminoMsg(object: QueryStreamsByProviderRequestAminoMsg): QueryStreamsByProviderRequest {
+    return QueryStreamsByProviderRequest.fromAmino(object.value);
+  },
+  fromProtoMsg(message: QueryStreamsByProviderRequestProtoMsg): QueryStreamsByProviderRequest {
+    return QueryStreamsByProviderRequest.decode(message.value);
+  },
+  toProto(message: QueryStreamsByProviderRequest): Uint8Array {
+    return QueryStreamsByProviderRequest.encode(message).finish();
+  },
+  toProtoMsg(message: QueryStreamsByProviderRequest): QueryStreamsByProviderRequestProtoMsg {
+    return {
+      typeUrl: "/liftedinit.billing.v1.QueryStreamsByProviderRequest",
+      value: QueryStreamsByProviderRequest.encode(message).finish()
+    };
+  }
+};
+GlobalDecoderRegistry.register(QueryStreamsByProviderRequest.typeUrl, QueryStreamsByProviderRequest);
+function createBaseQueryStreamsByProviderResponse(): QueryStreamsByProviderResponse {
+  return {
+    streams: [],
+    pagination: undefined
+  };
+}
+export const QueryStreamsByProviderResponse = {
+  typeUrl: "/liftedinit.billing.v1.QueryStreamsByProviderResponse",
+  is(o: any): o is QueryStreamsByProviderResponse {
+    return o && (o.$typeUrl === QueryStreamsByProviderResponse.typeUrl || Array.isArray(o.streams) && (!o.streams.length || Stream.is(o.streams[0])));
+  },
+  isSDK(o: any): o is QueryStreamsByProviderResponseSDKType {
+    return o && (o.$typeUrl === QueryStreamsByProviderResponse.typeUrl || Array.isArray(o.streams) && (!o.streams.length || Stream.isSDK(o.streams[0])));
+  },
+  isAmino(o: any): o is QueryStreamsByProviderResponseAmino {
+    return o && (o.$typeUrl === QueryStreamsByProviderResponse.typeUrl || Array.isArray(o.streams) && (!o.streams.length || Stream.isAmino(o.streams[0])));
+  },
+  encode(message: QueryStreamsByProviderResponse, writer: BinaryWriter = BinaryWriter.create()): BinaryWriter {
+    for (const v of message.streams) {
+      Stream.encode(v!, writer.uint32(10).fork()).ldelim();
+    }
+    if (message.pagination !== undefined) {
+      PageResponse.encode(message.pagination, writer.uint32(18).fork()).ldelim();
+    }
+    return writer;
+  },
+  decode(input: BinaryReader | Uint8Array, length?: number): QueryStreamsByProviderResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseQueryStreamsByProviderResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          message.streams.push(Stream.decode(reader, reader.uint32()));
+          break;
+        case 2:
+          message.pagination = PageResponse.decode(reader, reader.uint32());
+          break;
+        default:
+          reader.skipType(tag & 7);
+          break;
+      }
+    }
+    return message;
+  },
+  fromJSON(object: any): QueryStreamsByProviderResponse {
+    return {
+      streams: Array.isArray(object?.streams) ? object.streams.map((e: any) => Stream.fromJSON(e)) : [],
+      pagination: isSet(object.pagination) ? PageResponse.fromJSON(object.pagination) : undefined
+    };
+  },
+  toJSON(message: QueryStreamsByProviderResponse): JsonSafe<QueryStreamsByProviderResponse> {
+    const obj: any = {};
+    if (message.streams) {
+      obj.streams = message.streams.map(e => e ? Stream.toJSON(e) : undefined);
+    } else {
+      obj.streams = [];
+    }
+    message.pagination !== undefined && (obj.pagination = message.pagination ? PageResponse.toJSON(message.pagination) : undefined);
+    return obj;
+  },
+  fromPartial<I extends Exact<DeepPartial<QueryStreamsByProviderResponse>, I>>(object: I): QueryStreamsByProviderResponse {
+    const message = createBaseQueryStreamsByProviderResponse();
+    message.streams = object.streams?.map(e => Stream.fromPartial(e)) || [];
+    message.pagination = object.pagination !== undefined && object.pagination !== null ? PageResponse.fromPartial(object.pagination) : undefined;
+    return message;
+  },
+  fromAmino(object: QueryStreamsByProviderResponseAmino): QueryStreamsByProviderResponse {
+    const message = createBaseQueryStreamsByProviderResponse();
+    message.streams = object.streams?.map(e => Stream.fromAmino(e)) || [];
+    if (object.pagination !== undefined && object.pagination !== null) {
+      message.pagination = PageResponse.fromAmino(object.pagination);
+    }
+    return message;
+  },
+  toAmino(message: QueryStreamsByProviderResponse): QueryStreamsByProviderResponseAmino {
+    const obj: any = {};
+    if (message.streams) {
+      obj.streams = message.streams.map(e => e ? Stream.toAmino(e) : undefined);
+    } else {
+      obj.streams = message.streams;
+    }
+    obj.pagination = message.pagination ? PageResponse.toAmino(message.pagination) : undefined;
+    return obj;
+  },
+  fromAminoMsg(object: QueryStreamsByProviderResponseAminoMsg): QueryStreamsByProviderResponse {
+    return QueryStreamsByProviderResponse.fromAmino(object.value);
+  },
+  fromProtoMsg(message: QueryStreamsByProviderResponseProtoMsg): QueryStreamsByProviderResponse {
+    return QueryStreamsByProviderResponse.decode(message.value);
+  },
+  toProto(message: QueryStreamsByProviderResponse): Uint8Array {
+    return QueryStreamsByProviderResponse.encode(message).finish();
+  },
+  toProtoMsg(message: QueryStreamsByProviderResponse): QueryStreamsByProviderResponseProtoMsg {
+    return {
+      typeUrl: "/liftedinit.billing.v1.QueryStreamsByProviderResponse",
+      value: QueryStreamsByProviderResponse.encode(message).finish()
+    };
+  }
+};
+GlobalDecoderRegistry.register(QueryStreamsByProviderResponse.typeUrl, QueryStreamsByProviderResponse);
+function createBaseQueryStreamsByTenantRequest(): QueryStreamsByTenantRequest {
+  return {
+    tenant: "",
+    pagination: undefined
+  };
+}
+export const QueryStreamsByTenantRequest = {
+  typeUrl: "/liftedinit.billing.v1.QueryStreamsByTenantRequest",
+  is(o: any): o is QueryStreamsByTenantRequest {
+    return o && (o.$typeUrl === QueryStreamsByTenantRequest.typeUrl || typeof o.tenant === "string");
+  },
+  isSDK(o: any): o is QueryStreamsByTenantRequestSDKType {
+    return o && (o.$typeUrl === QueryStreamsByTenantRequest.typeUrl || typeof o.tenant === "string");
+  },
+  isAmino(o: any): o is QueryStreamsByTenantRequestAmino {
+    return o && (o.$typeUrl === QueryStreamsByTenantRequest.typeUrl || typeof o.tenant === "string");
+  },
+  encode(message: QueryStreamsByTenantRequest, writer: BinaryWriter = BinaryWriter.create()): BinaryWriter {
+    if (message.tenant !== "") {
+      writer.uint32(10).string(message.tenant);
+    }
+    if (message.pagination !== undefined) {
+      PageRequest.encode(message.pagination, writer.uint32(18).fork()).ldelim();
+    }
+    return writer;
+  },
+  decode(input: BinaryReader | Uint8Array, length?: number): QueryStreamsByTenantRequest {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseQueryStreamsByTenantRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          message.tenant = reader.string();
+          break;
+        case 2:
+          message.pagination = PageRequest.decode(reader, reader.uint32());
+          break;
+        default:
+          reader.skipType(tag & 7);
+          break;
+      }
+    }
+    return message;
+  },
+  fromJSON(object: any): QueryStreamsByTenantRequest {
+    return {
+      tenant: isSet(object.tenant) ? String(object.tenant) : "",
+      pagination: isSet(object.pagination) ? PageRequest.fromJSON(object.pagination) : undefined
+    };
+  },
+  toJSON(message: QueryStreamsByTenantRequest): JsonSafe<QueryStreamsByTenantRequest> {
+    const obj: any = {};
+    message.tenant !== undefined && (obj.tenant = message.tenant);
+    message.pagination !== undefined && (obj.pagination = message.pagination ? PageRequest.toJSON(message.pagination) : undefined);
+    return obj;
+  },
+  fromPartial<I extends Exact<DeepPartial<QueryStreamsByTenantRequest>, I>>(object: I): QueryStreamsByTenantRequest {
+    const message = createBaseQueryStreamsByTenantRequest();
+    message.tenant = object.tenant ?? "";
+    message.pagination = object.pagination !== undefined && object.pagination !== null ? PageRequest.fromPartial(object.pagination) : undefined;
+    return message;
+  },
+  fromAmino(object: QueryStreamsByTenantRequestAmino): QueryStreamsByTenantRequest {
+    const message = createBaseQueryStreamsByTenantRequest();
+    if (object.tenant !== undefined && object.tenant !== null) {
+      message.tenant = object.tenant;
+    }
+    if (object.pagination !== undefined && object.pagination !== null) {
+      message.pagination = PageRequest.fromAmino(object.pagination);
+    }
+    return message;
+  },
+  toAmino(message: QueryStreamsByTenantRequest): QueryStreamsByTenantRequestAmino {
+    const obj: any = {};
+    obj.tenant = message.tenant === "" ? undefined : message.tenant;
+    obj.pagination = message.pagination ? PageRequest.toAmino(message.pagination) : undefined;
+    return obj;
+  },
+  fromAminoMsg(object: QueryStreamsByTenantRequestAminoMsg): QueryStreamsByTenantRequest {
+    return QueryStreamsByTenantRequest.fromAmino(object.value);
+  },
+  fromProtoMsg(message: QueryStreamsByTenantRequestProtoMsg): QueryStreamsByTenantRequest {
+    return QueryStreamsByTenantRequest.decode(message.value);
+  },
+  toProto(message: QueryStreamsByTenantRequest): Uint8Array {
+    return QueryStreamsByTenantRequest.encode(message).finish();
+  },
+  toProtoMsg(message: QueryStreamsByTenantRequest): QueryStreamsByTenantRequestProtoMsg {
+    return {
+      typeUrl: "/liftedinit.billing.v1.QueryStreamsByTenantRequest",
+      value: QueryStreamsByTenantRequest.encode(message).finish()
+    };
+  }
+};
+GlobalDecoderRegistry.register(QueryStreamsByTenantRequest.typeUrl, QueryStreamsByTenantRequest);
+function createBaseQueryStreamsByTenantResponse(): QueryStreamsByTenantResponse {
+  return {
+    streams: [],
+    pagination: undefined
+  };
+}
+export const QueryStreamsByTenantResponse = {
+  typeUrl: "/liftedinit.billing.v1.QueryStreamsByTenantResponse",
+  is(o: any): o is QueryStreamsByTenantResponse {
+    return o && (o.$typeUrl === QueryStreamsByTenantResponse.typeUrl || Array.isArray(o.streams) && (!o.streams.length || Stream.is(o.streams[0])));
+  },
+  isSDK(o: any): o is QueryStreamsByTenantResponseSDKType {
+    return o && (o.$typeUrl === QueryStreamsByTenantResponse.typeUrl || Array.isArray(o.streams) && (!o.streams.length || Stream.isSDK(o.streams[0])));
+  },
+  isAmino(o: any): o is QueryStreamsByTenantResponseAmino {
+    return o && (o.$typeUrl === QueryStreamsByTenantResponse.typeUrl || Array.isArray(o.streams) && (!o.streams.length || Stream.isAmino(o.streams[0])));
+  },
+  encode(message: QueryStreamsByTenantResponse, writer: BinaryWriter = BinaryWriter.create()): BinaryWriter {
+    for (const v of message.streams) {
+      Stream.encode(v!, writer.uint32(10).fork()).ldelim();
+    }
+    if (message.pagination !== undefined) {
+      PageResponse.encode(message.pagination, writer.uint32(18).fork()).ldelim();
+    }
+    return writer;
+  },
+  decode(input: BinaryReader | Uint8Array, length?: number): QueryStreamsByTenantResponse {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseQueryStreamsByTenantResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          message.streams.push(Stream.decode(reader, reader.uint32()));
+          break;
+        case 2:
+          message.pagination = PageResponse.decode(reader, reader.uint32());
+          break;
+        default:
+          reader.skipType(tag & 7);
+          break;
+      }
+    }
+    return message;
+  },
+  fromJSON(object: any): QueryStreamsByTenantResponse {
+    return {
+      streams: Array.isArray(object?.streams) ? object.streams.map((e: any) => Stream.fromJSON(e)) : [],
+      pagination: isSet(object.pagination) ? PageResponse.fromJSON(object.pagination) : undefined
+    };
+  },
+  toJSON(message: QueryStreamsByTenantResponse): JsonSafe<QueryStreamsByTenantResponse> {
+    const obj: any = {};
+    if (message.streams) {
+      obj.streams = message.streams.map(e => e ? Stream.toJSON(e) : undefined);
+    } else {
+      obj.streams = [];
+    }
+    message.pagination !== undefined && (obj.pagination = message.pagination ? PageResponse.toJSON(message.pagination) : undefined);
+    return obj;
+  },
+  fromPartial<I extends Exact<DeepPartial<QueryStreamsByTenantResponse>, I>>(object: I): QueryStreamsByTenantResponse {
+    const message = createBaseQueryStreamsByTenantResponse();
+    message.streams = object.streams?.map(e => Stream.fromPartial(e)) || [];
+    message.pagination = object.pagination !== undefined && object.pagination !== null ? PageResponse.fromPartial(object.pagination) : undefined;
+    return message;
+  },
+  fromAmino(object: QueryStreamsByTenantResponseAmino): QueryStreamsByTenantResponse {
+    const message = createBaseQueryStreamsByTenantResponse();
+    message.streams = object.streams?.map(e => Stream.fromAmino(e)) || [];
+    if (object.pagination !== undefined && object.pagination !== null) {
+      message.pagination = PageResponse.fromAmino(object.pagination);
+    }
+    return message;
+  },
+  toAmino(message: QueryStreamsByTenantResponse): QueryStreamsByTenantResponseAmino {
+    const obj: any = {};
+    if (message.streams) {
+      obj.streams = message.streams.map(e => e ? Stream.toAmino(e) : undefined);
+    } else {
+      obj.streams = message.streams;
+    }
+    obj.pagination = message.pagination ? PageResponse.toAmino(message.pagination) : undefined;
+    return obj;
+  },
+  fromAminoMsg(object: QueryStreamsByTenantResponseAminoMsg): QueryStreamsByTenantResponse {
+    return QueryStreamsByTenantResponse.fromAmino(object.value);
+  },
+  fromProtoMsg(message: QueryStreamsByTenantResponseProtoMsg): QueryStreamsByTenantResponse {
+    return QueryStreamsByTenantResponse.decode(message.value);
+  },
+  toProto(message: QueryStreamsByTenantResponse): Uint8Array {
+    return QueryStreamsByTenantResponse.encode(message).finish();
+  },
+  toProtoMsg(message: QueryStreamsByTenantResponse): QueryStreamsByTenantResponseProtoMsg {
+    return {
+      typeUrl: "/liftedinit.billing.v1.QueryStreamsByTenantResponse",
+      value: QueryStreamsByTenantResponse.encode(message).finish()
+    };
+  }
+};
+GlobalDecoderRegistry.register(QueryStreamsByTenantResponse.typeUrl, QueryStreamsByTenantResponse);
 function createBaseQueryCreditAccountsRequest(): QueryCreditAccountsRequest {
   return {
     pagination: undefined

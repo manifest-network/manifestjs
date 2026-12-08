@@ -1,6 +1,6 @@
 import { setPaginationParams } from "../../../helpers";
 import { LCDClient } from "@cosmology/lcd";
-import { QueryParamsRequest, QueryParamsResponseSDKType, QueryLeaseRequest, QueryLeaseResponseSDKType, QueryLeasesRequest, QueryLeasesResponseSDKType, QueryLeasesByTenantRequest, QueryLeasesByTenantResponseSDKType, QueryLeasesByProviderRequest, QueryLeasesByProviderResponseSDKType, QueryCreditAccountRequest, QueryCreditAccountResponseSDKType, QueryCreditAddressRequest, QueryCreditAddressResponseSDKType, QueryWithdrawableAmountRequest, QueryWithdrawableAmountResponseSDKType, QueryProviderWithdrawableRequest, QueryProviderWithdrawableResponseSDKType, QueryCreditAccountsRequest, QueryCreditAccountsResponseSDKType, QueryLeasesBySKURequest, QueryLeasesBySKUResponseSDKType, QueryCreditEstimateRequest, QueryCreditEstimateResponseSDKType, QueryLeaseByCustomDomainRequest, QueryLeaseByCustomDomainResponseSDKType } from "./query";
+import { QueryParamsRequest, QueryParamsResponseSDKType, QueryLeaseRequest, QueryLeaseResponseSDKType, QueryLeasesRequest, QueryLeasesResponseSDKType, QueryLeasesByTenantRequest, QueryLeasesByTenantResponseSDKType, QueryLeasesByProviderRequest, QueryLeasesByProviderResponseSDKType, QueryCreditAccountRequest, QueryCreditAccountResponseSDKType, QueryCreditAddressRequest, QueryCreditAddressResponseSDKType, QueryWithdrawableAmountRequest, QueryWithdrawableAmountResponseSDKType, QueryProviderWithdrawableRequest, QueryProviderWithdrawableResponseSDKType, QueryStreamsByProviderRequest, QueryStreamsByProviderResponseSDKType, QueryStreamsByTenantRequest, QueryStreamsByTenantResponseSDKType, QueryCreditAccountsRequest, QueryCreditAccountsResponseSDKType, QueryLeasesBySKURequest, QueryLeasesBySKUResponseSDKType, QueryCreditEstimateRequest, QueryCreditEstimateResponseSDKType, QueryLeaseByCustomDomainRequest, QueryLeaseByCustomDomainResponseSDKType } from "./query";
 export class LCDQueryClient {
   req: LCDClient;
   constructor({
@@ -72,12 +72,16 @@ export class LCDQueryClient {
     const endpoint = `liftedinit/billing/v1/credit-address/${params.tenant}`;
     return await this.req.get<QueryCreditAddressResponseSDKType>(endpoint);
   };
-  /* WithdrawableAmount queries the amount available for provider withdrawal from a lease. */
+  /* WithdrawableAmount queried the amount available for provider withdrawal from a lease.
+  
+   Deprecated: settlement is per stream, so a lease has no withdrawable
+   amount of its own. The method returns an Unimplemented error; use
+   ProviderWithdrawable or StreamsByProvider. */
   withdrawableAmount = async (params: QueryWithdrawableAmountRequest): Promise<QueryWithdrawableAmountResponseSDKType> => {
     const endpoint = `liftedinit/billing/v1/lease/${params.leaseUuid}/withdrawable`;
     return await this.req.get<QueryWithdrawableAmountResponseSDKType>(endpoint);
   };
-  /* ProviderWithdrawable queries the total amount available for a provider to withdraw across all leases. */
+  /* ProviderWithdrawable queries the total amount available for a provider to withdraw across its streams. */
   providerWithdrawable = async (params: QueryProviderWithdrawableRequest): Promise<QueryProviderWithdrawableResponseSDKType> => {
     const options: any = {
       params: {}
@@ -87,6 +91,28 @@ export class LCDQueryClient {
     }
     const endpoint = `liftedinit/billing/v1/provider/${params.providerUuid}/withdrawable`;
     return await this.req.get<QueryProviderWithdrawableResponseSDKType>(endpoint, options);
+  };
+  /* StreamsByProvider queries the settlement streams of a provider. */
+  streamsByProvider = async (params: QueryStreamsByProviderRequest): Promise<QueryStreamsByProviderResponseSDKType> => {
+    const options: any = {
+      params: {}
+    };
+    if (typeof params?.pagination !== "undefined") {
+      setPaginationParams(options, params.pagination);
+    }
+    const endpoint = `liftedinit/billing/v1/provider/${params.providerUuid}/streams`;
+    return await this.req.get<QueryStreamsByProviderResponseSDKType>(endpoint, options);
+  };
+  /* StreamsByTenant queries the settlement streams paid by a tenant. */
+  streamsByTenant = async (params: QueryStreamsByTenantRequest): Promise<QueryStreamsByTenantResponseSDKType> => {
+    const options: any = {
+      params: {}
+    };
+    if (typeof params?.pagination !== "undefined") {
+      setPaginationParams(options, params.pagination);
+    }
+    const endpoint = `liftedinit/billing/v1/credit/${params.tenant}/streams`;
+    return await this.req.get<QueryStreamsByTenantResponseSDKType>(endpoint, options);
   };
   /* CreditAccounts queries all credit accounts with pagination. */
   creditAccounts = async (params: QueryCreditAccountsRequest = {

@@ -1,7 +1,7 @@
 import { TxRpc } from "../../../types";
 import { BinaryReader } from "../../../binary";
 import { QueryClient, createProtobufRpcClient } from "@cosmjs/stargate";
-import { QueryParamsRequest, QueryParamsResponse, QueryLeaseRequest, QueryLeaseResponse, QueryLeasesRequest, QueryLeasesResponse, QueryLeasesByTenantRequest, QueryLeasesByTenantResponse, QueryLeasesByProviderRequest, QueryLeasesByProviderResponse, QueryCreditAccountRequest, QueryCreditAccountResponse, QueryCreditAddressRequest, QueryCreditAddressResponse, QueryWithdrawableAmountRequest, QueryWithdrawableAmountResponse, QueryProviderWithdrawableRequest, QueryProviderWithdrawableResponse, QueryCreditAccountsRequest, QueryCreditAccountsResponse, QueryLeasesBySKURequest, QueryLeasesBySKUResponse, QueryCreditEstimateRequest, QueryCreditEstimateResponse, QueryLeaseByCustomDomainRequest, QueryLeaseByCustomDomainResponse } from "./query";
+import { QueryParamsRequest, QueryParamsResponse, QueryLeaseRequest, QueryLeaseResponse, QueryLeasesRequest, QueryLeasesResponse, QueryLeasesByTenantRequest, QueryLeasesByTenantResponse, QueryLeasesByProviderRequest, QueryLeasesByProviderResponse, QueryCreditAccountRequest, QueryCreditAccountResponse, QueryCreditAddressRequest, QueryCreditAddressResponse, QueryWithdrawableAmountRequest, QueryWithdrawableAmountResponse, QueryProviderWithdrawableRequest, QueryProviderWithdrawableResponse, QueryStreamsByProviderRequest, QueryStreamsByProviderResponse, QueryStreamsByTenantRequest, QueryStreamsByTenantResponse, QueryCreditAccountsRequest, QueryCreditAccountsResponse, QueryLeasesBySKURequest, QueryLeasesBySKUResponse, QueryCreditEstimateRequest, QueryCreditEstimateResponse, QueryLeaseByCustomDomainRequest, QueryLeaseByCustomDomainResponse } from "./query";
 /** Query defines the gRPC querier service for the billing module. */
 export interface Query {
   /** Params queries the module parameters. */
@@ -18,10 +18,20 @@ export interface Query {
   creditAccount(request: QueryCreditAccountRequest): Promise<QueryCreditAccountResponse>;
   /** CreditAddress derives the credit address for a tenant. */
   creditAddress(request: QueryCreditAddressRequest): Promise<QueryCreditAddressResponse>;
-  /** WithdrawableAmount queries the amount available for provider withdrawal from a lease. */
+  /**
+   * WithdrawableAmount queried the amount available for provider withdrawal from a lease.
+   * 
+   * Deprecated: settlement is per stream, so a lease has no withdrawable
+   * amount of its own. The method returns an Unimplemented error; use
+   * ProviderWithdrawable or StreamsByProvider.
+   */
   withdrawableAmount(request: QueryWithdrawableAmountRequest): Promise<QueryWithdrawableAmountResponse>;
-  /** ProviderWithdrawable queries the total amount available for a provider to withdraw across all leases. */
+  /** ProviderWithdrawable queries the total amount available for a provider to withdraw across its streams. */
   providerWithdrawable(request: QueryProviderWithdrawableRequest): Promise<QueryProviderWithdrawableResponse>;
+  /** StreamsByProvider queries the settlement streams of a provider. */
+  streamsByProvider(request: QueryStreamsByProviderRequest): Promise<QueryStreamsByProviderResponse>;
+  /** StreamsByTenant queries the settlement streams paid by a tenant. */
+  streamsByTenant(request: QueryStreamsByTenantRequest): Promise<QueryStreamsByTenantResponse>;
   /** CreditAccounts queries all credit accounts with pagination. */
   creditAccounts(request?: QueryCreditAccountsRequest): Promise<QueryCreditAccountsResponse>;
   /** LeasesBySKU queries leases by SKU UUID. */
@@ -81,17 +91,33 @@ export class QueryClientImpl implements Query {
     const promise = this.rpc.request("liftedinit.billing.v1.Query", "CreditAddress", data);
     return promise.then(data => QueryCreditAddressResponse.decode(new BinaryReader(data)));
   };
-  /* WithdrawableAmount queries the amount available for provider withdrawal from a lease. */
+  /* WithdrawableAmount queried the amount available for provider withdrawal from a lease.
+  
+   Deprecated: settlement is per stream, so a lease has no withdrawable
+   amount of its own. The method returns an Unimplemented error; use
+   ProviderWithdrawable or StreamsByProvider. */
   withdrawableAmount = async (request: QueryWithdrawableAmountRequest): Promise<QueryWithdrawableAmountResponse> => {
     const data = QueryWithdrawableAmountRequest.encode(request).finish();
     const promise = this.rpc.request("liftedinit.billing.v1.Query", "WithdrawableAmount", data);
     return promise.then(data => QueryWithdrawableAmountResponse.decode(new BinaryReader(data)));
   };
-  /* ProviderWithdrawable queries the total amount available for a provider to withdraw across all leases. */
+  /* ProviderWithdrawable queries the total amount available for a provider to withdraw across its streams. */
   providerWithdrawable = async (request: QueryProviderWithdrawableRequest): Promise<QueryProviderWithdrawableResponse> => {
     const data = QueryProviderWithdrawableRequest.encode(request).finish();
     const promise = this.rpc.request("liftedinit.billing.v1.Query", "ProviderWithdrawable", data);
     return promise.then(data => QueryProviderWithdrawableResponse.decode(new BinaryReader(data)));
+  };
+  /* StreamsByProvider queries the settlement streams of a provider. */
+  streamsByProvider = async (request: QueryStreamsByProviderRequest): Promise<QueryStreamsByProviderResponse> => {
+    const data = QueryStreamsByProviderRequest.encode(request).finish();
+    const promise = this.rpc.request("liftedinit.billing.v1.Query", "StreamsByProvider", data);
+    return promise.then(data => QueryStreamsByProviderResponse.decode(new BinaryReader(data)));
+  };
+  /* StreamsByTenant queries the settlement streams paid by a tenant. */
+  streamsByTenant = async (request: QueryStreamsByTenantRequest): Promise<QueryStreamsByTenantResponse> => {
+    const data = QueryStreamsByTenantRequest.encode(request).finish();
+    const promise = this.rpc.request("liftedinit.billing.v1.Query", "StreamsByTenant", data);
+    return promise.then(data => QueryStreamsByTenantResponse.decode(new BinaryReader(data)));
   };
   /* CreditAccounts queries all credit accounts with pagination. */
   creditAccounts = async (request: QueryCreditAccountsRequest = {
@@ -151,6 +177,12 @@ export const createRpcQueryExtension = (base: QueryClient) => {
     },
     providerWithdrawable(request: QueryProviderWithdrawableRequest): Promise<QueryProviderWithdrawableResponse> {
       return queryService.providerWithdrawable(request);
+    },
+    streamsByProvider(request: QueryStreamsByProviderRequest): Promise<QueryStreamsByProviderResponse> {
+      return queryService.streamsByProvider(request);
+    },
+    streamsByTenant(request: QueryStreamsByTenantRequest): Promise<QueryStreamsByTenantResponse> {
+      return queryService.streamsByTenant(request);
     },
     creditAccounts(request?: QueryCreditAccountsRequest): Promise<QueryCreditAccountsResponse> {
       return queryService.creditAccounts(request);
