@@ -167,13 +167,25 @@ export function validateArtifact(output, target, version, sha) {
   };
 }
 
+// How long post-publication verification keeps retrying. The registry can take
+// minutes to serve a new version: the ManifestJS 4.0.0 run published at
+// 12:48:16Z, exhausted the earlier two-minute window at 12:50:10Z, and the
+// registry dates the version 12:50:23Z. Ten minutes leaves a wide margin.
+export const verificationRetry = Object.freeze({
+  attempts: 60,
+  pauseMs: 10_000,
+});
+
 export async function verifyPublishedArtifact(
   expected,
   consumer,
   {
-    attempts = 12,
+    attempts = verificationRetry.attempts,
     execute = run,
-    wait = () => new Promise((resolveWait) => setTimeout(resolveWait, 10_000)),
+    wait = () =>
+      new Promise((resolveWait) =>
+        setTimeout(resolveWait, verificationRetry.pauseMs)
+      ),
   } = {}
 ) {
   assert.ok(
