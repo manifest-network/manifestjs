@@ -22,6 +22,7 @@ import {
   getSigningLiftedinitClient,
   liftedinit,
 } from "../../src/codegen";
+import { PageRequest } from "../../src/codegen/cosmos/base/query/v1beta1/pagination";
 import { MessageComposer as SkuMessageComposer } from "../../src/codegen/liftedinit/sku/v1/tx.registry";
 import { Unit } from "../../src/codegen/liftedinit/sku/v1/types";
 import { MessageComposer as BillingMessageComposer } from "../../src/codegen/liftedinit/billing/v1/tx.registry";
@@ -238,13 +239,24 @@ describe.each(inits)("$description", ({ createWallets, amino }) => {
       fee
     );
 
-    const { providers } = await sku.providerByAddress({
-      address: providerAddress,
-      activeOnly: true,
-    });
-    const provider = providers.find((p) => p.payoutAddress === payoutAddress);
-    expect(provider).toBeDefined();
-    providerUuid = provider!.uuid;
+    // Every run leaves its providers behind under the same address, so on a
+    // long-lived chain the new one can be past the first page: follow the
+    // cursor until the provider with this run's payout address turns up.
+    let createdUuid: string | undefined;
+    let pageKey = new Uint8Array();
+    do {
+      const { providers, pagination } = await sku.providerByAddress({
+        address: providerAddress,
+        activeOnly: true,
+        pagination: PageRequest.fromPartial({ key: pageKey }),
+      });
+      createdUuid = providers.find(
+        (provider) => provider.payoutAddress === payoutAddress
+      )?.uuid;
+      pageKey = pagination?.nextKey ?? new Uint8Array();
+    } while (createdUuid === undefined && pageKey.length > 0);
+    expect(createdUuid).toBeDefined();
+    providerUuid = createdUuid!;
 
     await submitVoteExecGroupProposal(
       providerAddress,
