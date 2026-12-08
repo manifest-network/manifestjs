@@ -305,10 +305,13 @@ export interface Lease {
   /** closed_at is the timestamp when the lease was closed (if CLOSED state). */
   closedAt?: Date;
   /**
-   * last_settled_at is the timestamp of the last settlement/withdrawal.
-   * Only applicable for ACTIVE and CLOSED states.
+   * last_settled_at was the timestamp of the lease's last settlement.
+   * 
+   * Deprecated: settlement is tracked per stream (see Stream.state), not per
+   * lease. The field is never set and is rejected in genesis.
    */
-  lastSettledAt: Date;
+  /** @deprecated */
+  lastSettledAt?: Date;
   /**
    * acknowledged_at is the timestamp when the provider acknowledged the lease.
    * Only set when state transitions from PENDING to ACTIVE.
@@ -372,10 +375,13 @@ export interface LeaseAmino {
   /** closed_at is the timestamp when the lease was closed (if CLOSED state). */
   closed_at?: string;
   /**
-   * last_settled_at is the timestamp of the last settlement/withdrawal.
-   * Only applicable for ACTIVE and CLOSED states.
+   * last_settled_at was the timestamp of the lease's last settlement.
+   * 
+   * Deprecated: settlement is tracked per stream (see Stream.state), not per
+   * lease. The field is never set and is rejected in genesis.
    */
-  last_settled_at: string;
+  /** @deprecated */
+  last_settled_at?: string;
   /**
    * acknowledged_at is the timestamp when the provider acknowledged the lease.
    * Only set when state transitions from PENDING to ACTIVE.
@@ -428,7 +434,8 @@ export interface LeaseSDKType {
   state: LeaseState;
   created_at: Date;
   closed_at?: Date;
-  last_settled_at: Date;
+  /** @deprecated */
+  last_settled_at?: Date;
   acknowledged_at?: Date;
   rejected_at?: Date;
   rejection_reason: string;
@@ -546,6 +553,170 @@ export interface CreditAccountSDKType {
   active_lease_count: bigint;
   pending_lease_count: bigint;
   reserved_amounts: CoinSDKType[];
+}
+/**
+ * StreamState is the settlement aggregate stored for one
+ * (provider_uuid, tenant, denom) stream. A stream sums the per-second rate of
+ * every ACTIVE lease the tenant holds with the provider in that denom, so
+ * accrual is settled once per stream instead of once per lease.
+ */
+export interface StreamState {
+  /**
+   * rate is the summed per-second rate of the stream's ACTIVE leases:
+   * sum(locked_price × quantity) over their items priced in the stream's denom.
+   */
+  rate: string;
+  /**
+   * last_settled_at is the time up to which the stream's accrual has been
+   * settled.
+   */
+  lastSettledAt: Date;
+  /** lease_count is the number of ACTIVE leases contributing to rate. */
+  leaseCount: bigint;
+  /**
+   * exhausted_at is set when a settlement found the tenant's credit exhausted
+   * in the stream's denom. An exhausted stream stops accruing and its leases
+   * are closed by the EndBlocker.
+   */
+  exhaustedAt?: Date;
+  /**
+   * remainder is the accrual that did not amount to a whole unit of the denom
+   * at the last settlement, carried to the next one. Rates are per second and
+   * time is tracked to the nanosecond, so it is expressed in
+   * (denom units × nanoseconds) and is always less than 1,000,000,000 (one
+   * whole unit). Carrying it keeps accrual exact across settlements and rate
+   * changes: no fraction of a second is dropped, and a lease that joins a
+   * stream is never charged for time before it joined.
+   */
+  remainder: string;
+  /**
+   * arrears is an amount, in whole units of the denom, that the stream owes
+   * the provider on top of what it accrues since last_settled_at. The next
+   * settlement pays it together with the accrual and clears it; if the credit
+   * does not cover it, the stream freezes like for any other shortfall.
+   * The 2 → 3 store migration sets it to what the stream's leases had accrued
+   * under per-lease settlement and not yet been paid at the upgrade; it is
+   * zero otherwise. Keeping this as an amount of its own, rather than folding
+   * it into last_settled_at or remainder, keeps it exact whatever its size
+   * and whatever the stream's rate.
+   */
+  arrears: string;
+}
+export interface StreamStateProtoMsg {
+  typeUrl: "/liftedinit.billing.v1.StreamState";
+  value: Uint8Array;
+}
+/**
+ * StreamState is the settlement aggregate stored for one
+ * (provider_uuid, tenant, denom) stream. A stream sums the per-second rate of
+ * every ACTIVE lease the tenant holds with the provider in that denom, so
+ * accrual is settled once per stream instead of once per lease.
+ */
+export interface StreamStateAmino {
+  /**
+   * rate is the summed per-second rate of the stream's ACTIVE leases:
+   * sum(locked_price × quantity) over their items priced in the stream's denom.
+   */
+  rate: string;
+  /**
+   * last_settled_at is the time up to which the stream's accrual has been
+   * settled.
+   */
+  last_settled_at: string;
+  /** lease_count is the number of ACTIVE leases contributing to rate. */
+  lease_count?: string;
+  /**
+   * exhausted_at is set when a settlement found the tenant's credit exhausted
+   * in the stream's denom. An exhausted stream stops accruing and its leases
+   * are closed by the EndBlocker.
+   */
+  exhausted_at?: string;
+  /**
+   * remainder is the accrual that did not amount to a whole unit of the denom
+   * at the last settlement, carried to the next one. Rates are per second and
+   * time is tracked to the nanosecond, so it is expressed in
+   * (denom units × nanoseconds) and is always less than 1,000,000,000 (one
+   * whole unit). Carrying it keeps accrual exact across settlements and rate
+   * changes: no fraction of a second is dropped, and a lease that joins a
+   * stream is never charged for time before it joined.
+   */
+  remainder: string;
+  /**
+   * arrears is an amount, in whole units of the denom, that the stream owes
+   * the provider on top of what it accrues since last_settled_at. The next
+   * settlement pays it together with the accrual and clears it; if the credit
+   * does not cover it, the stream freezes like for any other shortfall.
+   * The 2 → 3 store migration sets it to what the stream's leases had accrued
+   * under per-lease settlement and not yet been paid at the upgrade; it is
+   * zero otherwise. Keeping this as an amount of its own, rather than folding
+   * it into last_settled_at or remainder, keeps it exact whatever its size
+   * and whatever the stream's rate.
+   */
+  arrears: string;
+}
+export interface StreamStateAminoMsg {
+  type: "/liftedinit.billing.v1.StreamState";
+  value: StreamStateAmino;
+}
+/**
+ * StreamState is the settlement aggregate stored for one
+ * (provider_uuid, tenant, denom) stream. A stream sums the per-second rate of
+ * every ACTIVE lease the tenant holds with the provider in that denom, so
+ * accrual is settled once per stream instead of once per lease.
+ */
+export interface StreamStateSDKType {
+  rate: string;
+  last_settled_at: Date;
+  lease_count: bigint;
+  exhausted_at?: Date;
+  remainder: string;
+  arrears: string;
+}
+/**
+ * Stream is a StreamState together with the key that identifies it. It is the
+ * shape used in genesis and in query responses.
+ */
+export interface Stream {
+  /** provider_uuid is the UUID of the provider being paid. */
+  providerUuid: string;
+  /** tenant is the address of the tenant whose credit account pays the stream. */
+  tenant: string;
+  /** denom is the denomination the stream accrues in. */
+  denom: string;
+  /** state is the stream's settlement aggregate. */
+  state: StreamState;
+}
+export interface StreamProtoMsg {
+  typeUrl: "/liftedinit.billing.v1.Stream";
+  value: Uint8Array;
+}
+/**
+ * Stream is a StreamState together with the key that identifies it. It is the
+ * shape used in genesis and in query responses.
+ */
+export interface StreamAmino {
+  /** provider_uuid is the UUID of the provider being paid. */
+  provider_uuid?: string;
+  /** tenant is the address of the tenant whose credit account pays the stream. */
+  tenant?: string;
+  /** denom is the denomination the stream accrues in. */
+  denom?: string;
+  /** state is the stream's settlement aggregate. */
+  state: StreamStateAmino;
+}
+export interface StreamAminoMsg {
+  type: "/liftedinit.billing.v1.Stream";
+  value: StreamAmino;
+}
+/**
+ * Stream is a StreamState together with the key that identifies it. It is the
+ * shape used in genesis and in query responses.
+ */
+export interface StreamSDKType {
+  provider_uuid: string;
+  tenant: string;
+  denom: string;
+  state: StreamStateSDKType;
 }
 function createBaseParams(): Params {
   return {
@@ -890,7 +1061,7 @@ function createBaseLease(): Lease {
     state: 0,
     createdAt: new Date(),
     closedAt: undefined,
-    lastSettledAt: new Date(),
+    lastSettledAt: undefined,
     acknowledgedAt: undefined,
     rejectedAt: undefined,
     rejectionReason: "",
@@ -904,13 +1075,13 @@ export const Lease = {
   typeUrl: "/liftedinit.billing.v1.Lease",
   aminoType: "lifted/billing/Lease",
   is(o: any): o is Lease {
-    return o && (o.$typeUrl === Lease.typeUrl || typeof o.uuid === "string" && typeof o.tenant === "string" && typeof o.providerUuid === "string" && Array.isArray(o.items) && (!o.items.length || LeaseItem.is(o.items[0])) && isSet(o.state) && Timestamp.is(o.createdAt) && Timestamp.is(o.lastSettledAt) && typeof o.rejectionReason === "string" && typeof o.closureReason === "string" && (o.metaHash instanceof Uint8Array || typeof o.metaHash === "string") && typeof o.minLeaseDurationAtCreation === "bigint");
+    return o && (o.$typeUrl === Lease.typeUrl || typeof o.uuid === "string" && typeof o.tenant === "string" && typeof o.providerUuid === "string" && Array.isArray(o.items) && (!o.items.length || LeaseItem.is(o.items[0])) && isSet(o.state) && Timestamp.is(o.createdAt) && typeof o.rejectionReason === "string" && typeof o.closureReason === "string" && (o.metaHash instanceof Uint8Array || typeof o.metaHash === "string") && typeof o.minLeaseDurationAtCreation === "bigint");
   },
   isSDK(o: any): o is LeaseSDKType {
-    return o && (o.$typeUrl === Lease.typeUrl || typeof o.uuid === "string" && typeof o.tenant === "string" && typeof o.provider_uuid === "string" && Array.isArray(o.items) && (!o.items.length || LeaseItem.isSDK(o.items[0])) && isSet(o.state) && Timestamp.isSDK(o.created_at) && Timestamp.isSDK(o.last_settled_at) && typeof o.rejection_reason === "string" && typeof o.closure_reason === "string" && (o.meta_hash instanceof Uint8Array || typeof o.meta_hash === "string") && typeof o.min_lease_duration_at_creation === "bigint");
+    return o && (o.$typeUrl === Lease.typeUrl || typeof o.uuid === "string" && typeof o.tenant === "string" && typeof o.provider_uuid === "string" && Array.isArray(o.items) && (!o.items.length || LeaseItem.isSDK(o.items[0])) && isSet(o.state) && Timestamp.isSDK(o.created_at) && typeof o.rejection_reason === "string" && typeof o.closure_reason === "string" && (o.meta_hash instanceof Uint8Array || typeof o.meta_hash === "string") && typeof o.min_lease_duration_at_creation === "bigint");
   },
   isAmino(o: any): o is LeaseAmino {
-    return o && (o.$typeUrl === Lease.typeUrl || typeof o.uuid === "string" && typeof o.tenant === "string" && typeof o.provider_uuid === "string" && Array.isArray(o.items) && (!o.items.length || LeaseItem.isAmino(o.items[0])) && isSet(o.state) && Timestamp.isAmino(o.created_at) && Timestamp.isAmino(o.last_settled_at) && typeof o.rejection_reason === "string" && typeof o.closure_reason === "string" && (o.meta_hash instanceof Uint8Array || typeof o.meta_hash === "string") && typeof o.min_lease_duration_at_creation === "bigint");
+    return o && (o.$typeUrl === Lease.typeUrl || typeof o.uuid === "string" && typeof o.tenant === "string" && typeof o.provider_uuid === "string" && Array.isArray(o.items) && (!o.items.length || LeaseItem.isAmino(o.items[0])) && isSet(o.state) && Timestamp.isAmino(o.created_at) && typeof o.rejection_reason === "string" && typeof o.closure_reason === "string" && (o.meta_hash instanceof Uint8Array || typeof o.meta_hash === "string") && typeof o.min_lease_duration_at_creation === "bigint");
   },
   encode(message: Lease, writer: BinaryWriter = BinaryWriter.create()): BinaryWriter {
     if (message.uuid !== "") {
@@ -1140,7 +1311,7 @@ export const Lease = {
     obj.state = message.state === 0 ? undefined : message.state;
     obj.created_at = message.createdAt ? Timestamp.toAmino(toTimestamp(message.createdAt)) : new Date();
     obj.closed_at = message.closedAt ? Timestamp.toAmino(toTimestamp(message.closedAt)) : undefined;
-    obj.last_settled_at = message.lastSettledAt ? Timestamp.toAmino(toTimestamp(message.lastSettledAt)) : new Date();
+    obj.last_settled_at = message.lastSettledAt ? Timestamp.toAmino(toTimestamp(message.lastSettledAt)) : undefined;
     obj.acknowledged_at = message.acknowledgedAt ? Timestamp.toAmino(toTimestamp(message.acknowledgedAt)) : undefined;
     obj.rejected_at = message.rejectedAt ? Timestamp.toAmino(toTimestamp(message.rejectedAt)) : undefined;
     obj.rejection_reason = message.rejectionReason === "" ? undefined : message.rejectionReason;
@@ -1424,3 +1595,281 @@ export const CreditAccount = {
 };
 GlobalDecoderRegistry.register(CreditAccount.typeUrl, CreditAccount);
 GlobalDecoderRegistry.registerAminoProtoMapping(CreditAccount.aminoType, CreditAccount.typeUrl);
+function createBaseStreamState(): StreamState {
+  return {
+    rate: "",
+    lastSettledAt: new Date(),
+    leaseCount: BigInt(0),
+    exhaustedAt: undefined,
+    remainder: "",
+    arrears: ""
+  };
+}
+export const StreamState = {
+  typeUrl: "/liftedinit.billing.v1.StreamState",
+  is(o: any): o is StreamState {
+    return o && (o.$typeUrl === StreamState.typeUrl || typeof o.rate === "string" && Timestamp.is(o.lastSettledAt) && typeof o.leaseCount === "bigint" && typeof o.remainder === "string" && typeof o.arrears === "string");
+  },
+  isSDK(o: any): o is StreamStateSDKType {
+    return o && (o.$typeUrl === StreamState.typeUrl || typeof o.rate === "string" && Timestamp.isSDK(o.last_settled_at) && typeof o.lease_count === "bigint" && typeof o.remainder === "string" && typeof o.arrears === "string");
+  },
+  isAmino(o: any): o is StreamStateAmino {
+    return o && (o.$typeUrl === StreamState.typeUrl || typeof o.rate === "string" && Timestamp.isAmino(o.last_settled_at) && typeof o.lease_count === "bigint" && typeof o.remainder === "string" && typeof o.arrears === "string");
+  },
+  encode(message: StreamState, writer: BinaryWriter = BinaryWriter.create()): BinaryWriter {
+    if (message.rate !== "") {
+      writer.uint32(10).string(message.rate);
+    }
+    if (message.lastSettledAt !== undefined) {
+      Timestamp.encode(toTimestamp(message.lastSettledAt), writer.uint32(18).fork()).ldelim();
+    }
+    if (message.leaseCount !== BigInt(0)) {
+      writer.uint32(24).uint64(message.leaseCount);
+    }
+    if (message.exhaustedAt !== undefined) {
+      Timestamp.encode(toTimestamp(message.exhaustedAt), writer.uint32(34).fork()).ldelim();
+    }
+    if (message.remainder !== "") {
+      writer.uint32(42).string(message.remainder);
+    }
+    if (message.arrears !== "") {
+      writer.uint32(50).string(message.arrears);
+    }
+    return writer;
+  },
+  decode(input: BinaryReader | Uint8Array, length?: number): StreamState {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStreamState();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          message.rate = reader.string();
+          break;
+        case 2:
+          message.lastSettledAt = fromTimestamp(Timestamp.decode(reader, reader.uint32()));
+          break;
+        case 3:
+          message.leaseCount = reader.uint64();
+          break;
+        case 4:
+          message.exhaustedAt = fromTimestamp(Timestamp.decode(reader, reader.uint32()));
+          break;
+        case 5:
+          message.remainder = reader.string();
+          break;
+        case 6:
+          message.arrears = reader.string();
+          break;
+        default:
+          reader.skipType(tag & 7);
+          break;
+      }
+    }
+    return message;
+  },
+  fromJSON(object: any): StreamState {
+    return {
+      rate: isSet(object.rate) ? String(object.rate) : "",
+      lastSettledAt: isSet(object.lastSettledAt) ? new Date(object.lastSettledAt) : undefined,
+      leaseCount: isSet(object.leaseCount) ? BigInt(object.leaseCount.toString()) : BigInt(0),
+      exhaustedAt: isSet(object.exhaustedAt) ? new Date(object.exhaustedAt) : undefined,
+      remainder: isSet(object.remainder) ? String(object.remainder) : "",
+      arrears: isSet(object.arrears) ? String(object.arrears) : ""
+    };
+  },
+  toJSON(message: StreamState): JsonSafe<StreamState> {
+    const obj: any = {};
+    message.rate !== undefined && (obj.rate = message.rate);
+    message.lastSettledAt !== undefined && (obj.lastSettledAt = message.lastSettledAt.toISOString());
+    message.leaseCount !== undefined && (obj.leaseCount = (message.leaseCount || BigInt(0)).toString());
+    message.exhaustedAt !== undefined && (obj.exhaustedAt = message.exhaustedAt.toISOString());
+    message.remainder !== undefined && (obj.remainder = message.remainder);
+    message.arrears !== undefined && (obj.arrears = message.arrears);
+    return obj;
+  },
+  fromPartial<I extends Exact<DeepPartial<StreamState>, I>>(object: I): StreamState {
+    const message = createBaseStreamState();
+    message.rate = object.rate ?? "";
+    message.lastSettledAt = object.lastSettledAt ?? undefined;
+    message.leaseCount = object.leaseCount !== undefined && object.leaseCount !== null ? BigInt(object.leaseCount.toString()) : BigInt(0);
+    message.exhaustedAt = object.exhaustedAt ?? undefined;
+    message.remainder = object.remainder ?? "";
+    message.arrears = object.arrears ?? "";
+    return message;
+  },
+  fromAmino(object: StreamStateAmino): StreamState {
+    const message = createBaseStreamState();
+    if (object.rate !== undefined && object.rate !== null) {
+      message.rate = object.rate;
+    }
+    if (object.last_settled_at !== undefined && object.last_settled_at !== null) {
+      message.lastSettledAt = fromTimestamp(Timestamp.fromAmino(object.last_settled_at));
+    }
+    if (object.lease_count !== undefined && object.lease_count !== null) {
+      message.leaseCount = BigInt(object.lease_count);
+    }
+    if (object.exhausted_at !== undefined && object.exhausted_at !== null) {
+      message.exhaustedAt = fromTimestamp(Timestamp.fromAmino(object.exhausted_at));
+    }
+    if (object.remainder !== undefined && object.remainder !== null) {
+      message.remainder = object.remainder;
+    }
+    if (object.arrears !== undefined && object.arrears !== null) {
+      message.arrears = object.arrears;
+    }
+    return message;
+  },
+  toAmino(message: StreamState): StreamStateAmino {
+    const obj: any = {};
+    obj.rate = message.rate ?? "";
+    obj.last_settled_at = message.lastSettledAt ? Timestamp.toAmino(toTimestamp(message.lastSettledAt)) : new Date();
+    obj.lease_count = message.leaseCount !== BigInt(0) ? message.leaseCount?.toString() : undefined;
+    obj.exhausted_at = message.exhaustedAt ? Timestamp.toAmino(toTimestamp(message.exhaustedAt)) : undefined;
+    obj.remainder = message.remainder ?? "";
+    obj.arrears = message.arrears ?? "";
+    return obj;
+  },
+  fromAminoMsg(object: StreamStateAminoMsg): StreamState {
+    return StreamState.fromAmino(object.value);
+  },
+  fromProtoMsg(message: StreamStateProtoMsg): StreamState {
+    return StreamState.decode(message.value);
+  },
+  toProto(message: StreamState): Uint8Array {
+    return StreamState.encode(message).finish();
+  },
+  toProtoMsg(message: StreamState): StreamStateProtoMsg {
+    return {
+      typeUrl: "/liftedinit.billing.v1.StreamState",
+      value: StreamState.encode(message).finish()
+    };
+  }
+};
+GlobalDecoderRegistry.register(StreamState.typeUrl, StreamState);
+function createBaseStream(): Stream {
+  return {
+    providerUuid: "",
+    tenant: "",
+    denom: "",
+    state: StreamState.fromPartial({})
+  };
+}
+export const Stream = {
+  typeUrl: "/liftedinit.billing.v1.Stream",
+  is(o: any): o is Stream {
+    return o && (o.$typeUrl === Stream.typeUrl || typeof o.providerUuid === "string" && typeof o.tenant === "string" && typeof o.denom === "string" && StreamState.is(o.state));
+  },
+  isSDK(o: any): o is StreamSDKType {
+    return o && (o.$typeUrl === Stream.typeUrl || typeof o.provider_uuid === "string" && typeof o.tenant === "string" && typeof o.denom === "string" && StreamState.isSDK(o.state));
+  },
+  isAmino(o: any): o is StreamAmino {
+    return o && (o.$typeUrl === Stream.typeUrl || typeof o.provider_uuid === "string" && typeof o.tenant === "string" && typeof o.denom === "string" && StreamState.isAmino(o.state));
+  },
+  encode(message: Stream, writer: BinaryWriter = BinaryWriter.create()): BinaryWriter {
+    if (message.providerUuid !== "") {
+      writer.uint32(10).string(message.providerUuid);
+    }
+    if (message.tenant !== "") {
+      writer.uint32(18).string(message.tenant);
+    }
+    if (message.denom !== "") {
+      writer.uint32(26).string(message.denom);
+    }
+    if (message.state !== undefined) {
+      StreamState.encode(message.state, writer.uint32(34).fork()).ldelim();
+    }
+    return writer;
+  },
+  decode(input: BinaryReader | Uint8Array, length?: number): Stream {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseStream();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          message.providerUuid = reader.string();
+          break;
+        case 2:
+          message.tenant = reader.string();
+          break;
+        case 3:
+          message.denom = reader.string();
+          break;
+        case 4:
+          message.state = StreamState.decode(reader, reader.uint32());
+          break;
+        default:
+          reader.skipType(tag & 7);
+          break;
+      }
+    }
+    return message;
+  },
+  fromJSON(object: any): Stream {
+    return {
+      providerUuid: isSet(object.providerUuid) ? String(object.providerUuid) : "",
+      tenant: isSet(object.tenant) ? String(object.tenant) : "",
+      denom: isSet(object.denom) ? String(object.denom) : "",
+      state: isSet(object.state) ? StreamState.fromJSON(object.state) : undefined
+    };
+  },
+  toJSON(message: Stream): JsonSafe<Stream> {
+    const obj: any = {};
+    message.providerUuid !== undefined && (obj.providerUuid = message.providerUuid);
+    message.tenant !== undefined && (obj.tenant = message.tenant);
+    message.denom !== undefined && (obj.denom = message.denom);
+    message.state !== undefined && (obj.state = message.state ? StreamState.toJSON(message.state) : undefined);
+    return obj;
+  },
+  fromPartial<I extends Exact<DeepPartial<Stream>, I>>(object: I): Stream {
+    const message = createBaseStream();
+    message.providerUuid = object.providerUuid ?? "";
+    message.tenant = object.tenant ?? "";
+    message.denom = object.denom ?? "";
+    message.state = object.state !== undefined && object.state !== null ? StreamState.fromPartial(object.state) : undefined;
+    return message;
+  },
+  fromAmino(object: StreamAmino): Stream {
+    const message = createBaseStream();
+    if (object.provider_uuid !== undefined && object.provider_uuid !== null) {
+      message.providerUuid = object.provider_uuid;
+    }
+    if (object.tenant !== undefined && object.tenant !== null) {
+      message.tenant = object.tenant;
+    }
+    if (object.denom !== undefined && object.denom !== null) {
+      message.denom = object.denom;
+    }
+    if (object.state !== undefined && object.state !== null) {
+      message.state = StreamState.fromAmino(object.state);
+    }
+    return message;
+  },
+  toAmino(message: Stream): StreamAmino {
+    const obj: any = {};
+    obj.provider_uuid = message.providerUuid === "" ? undefined : message.providerUuid;
+    obj.tenant = message.tenant === "" ? undefined : message.tenant;
+    obj.denom = message.denom === "" ? undefined : message.denom;
+    obj.state = message.state ? StreamState.toAmino(message.state) : StreamState.toAmino(StreamState.fromPartial({}));
+    return obj;
+  },
+  fromAminoMsg(object: StreamAminoMsg): Stream {
+    return Stream.fromAmino(object.value);
+  },
+  fromProtoMsg(message: StreamProtoMsg): Stream {
+    return Stream.decode(message.value);
+  },
+  toProto(message: Stream): Uint8Array {
+    return Stream.encode(message).finish();
+  },
+  toProtoMsg(message: Stream): StreamProtoMsg {
+    return {
+      typeUrl: "/liftedinit.billing.v1.Stream",
+      value: Stream.encode(message).finish()
+    };
+  }
+};
+GlobalDecoderRegistry.register(Stream.typeUrl, Stream);

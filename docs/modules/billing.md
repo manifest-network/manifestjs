@@ -2,6 +2,8 @@
 
 The `billing` module manages **leases** between tenants and providers, plus the **credit accounts** that fund them. Tenants pre-fund a credit account, then create leases against published SKUs (see [SKU module](sku.md)). Providers acknowledge or reject pending leases, and withdraw accrued earnings.
 
+Since `manifest-ledger` v2.5.0, accrual is settled per **stream** — one per `(provider, tenant, denom)` — instead of per lease. See [Settlement streams](#settlement-streams).
+
 | Property        | Value                                                |
 | --------------- | ---------------------------------------------------- |
 | Proto package   | `liftedinit.billing.v1`                              |
@@ -100,7 +102,7 @@ Tenant cancels their own pending leases. Like `rejectLease`, but signed by the t
 
 ### `MsgCloseLease` — `closeLease`
 
-Closes one or more `ACTIVE` leases. Sender must be the tenant, the provider, or the module authority for each lease. Atomic; final settlement runs as part of the call.
+Closes one or more `ACTIVE` leases. Sender must be the tenant, the provider, or the module authority for each lease. Atomic. Each stream the closed leases belong to is settled once, up to the block time, before the leases leave it.
 
 | Field         | Type       | Notes                              |
 | ------------- | ---------- | ---------------------------------- |
@@ -108,22 +110,42 @@ Closes one or more `ACTIVE` leases. Sender must be the tenant, the provider, or 
 | `leaseUuids`  | `string[]` | 1–100 UUIDs.                       |
 | `reason`      | `string`   | Optional, ≤256 chars.              |
 
+Response: `closedAt`, `closedCount`, and `totalSettledAmounts` — what the settled streams paid out. A stream covers every active lease the tenant holds with the provider in a denom, so closing one of several leases in a stream pays the provider the accrual of all of them.
+
 ### `MsgWithdraw` — `withdraw`
 
-Provider claims accrued earnings. Two **mutually exclusive** modes:
+Provider claims what its settlement streams have accrued. `providerUuid` is required. Each call settles up to `limit` streams (default 50, max 100). To page through them all, echo each response's opaque `nextKey` back as the next request's `key`, looping until `nextKey` is empty (equivalently, until `hasMore` is `false`).
 
-- **Specific leases:** populate `leaseUuids` (1–100). Withdraws each lease's withdrawable balance.
-- **Provider-wide:** populate `providerUuid`. Sweeps that provider's active leases, up to `limit` per call (default 50, max 100). To page through them all, echo each response's opaque `nextKey` back as the next request's `key`, looping until `nextKey` is empty (equivalently, until `hasMore` is `false`).
+| Field           | Type         | Notes                                                                                              |
+| --------------- | ------------ | -------------------------------------------------------------------------------------------------- |
+| `sender`        | `string`     | Provider address or authority.                                                                     |
+| `providerUuid`  | `string`     | Provider whose streams are withdrawn. Required.                                                    |
+| `limit`         | `bigint`     | Cap on streams settled per call. `0` means the default of 50.                                      |
+| `key`           | `Uint8Array` | Opaque pagination cursor — echo the previous response's `nextKey`; empty starts from the beginning. |
+| `leaseUuids`    | `string[]`   | **Deprecated.** Leave empty: v2.5.0 rejects a message with a non-empty `leaseUuids`.               |
 
-| Field           | Type         | Notes                                                                                                                          |
-| --------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `sender`        | `string`     | Provider address or authority.                                                                                                 |
-| `leaseUuids`    | `string[]`   | Mutually exclusive with `providerUuid`.                                                                                        |
-| `providerUuid`  | `string`     | Mutually exclusive with `leaseUuids`.                                                                                          |
-| `limit`         | `bigint`     | Cap on leases processed per call in provider-wide mode.                                                                        |
-| `key`           | `Uint8Array` | Opaque pagination cursor for provider-wide mode — echo the previous response's `nextKey`; empty starts from the beginning. Must be unset in `leaseUuids` mode. |
+Response (`MsgWithdrawResponse`): `totalAmounts`, `payoutAddress`, `withdrawalCount` (streams that paid out), `hasMore`, and `nextKey` — the opaque cursor to pass as the next request's `key`. `nextKey` is non-empty **iff** `hasMore` is `true`.
 
-Response (`MsgWithdrawResponse`): `totalAmounts`, `payoutAddress`, `withdrawalCount`, `hasMore`, and `nextKey` — the opaque cursor to pass as the next request's `key`. `nextKey` is non-empty **iff** `hasMore` is `true`.
+The withdrawal is not atomic: each stream settles independently, and a stream that fails to settle is skipped. A withdrawal that finds nothing accrued succeeds with empty `totalAmounts`. No lease is closed by this message — a stream whose tenant has run out of credit is frozen, and the chain closes its leases at the end of a later block.
+
+```ts
+import { MsgWithdrawResponse } from '@manifest-network/manifestjs/dist/codegen/liftedinit/billing/v1/tx';
+
+// `client` is a signing client and `fee` a StdFee, as in the worked example below.
+let key = new Uint8Array();
+do {
+  const result = await client.signAndBroadcast(providerAddress, [
+    tx.withdraw({
+      sender: providerAddress,
+      leaseUuids: [],
+      providerUuid: PROVIDER_UUID,
+      limit: BigInt(100),
+      key,
+    }),
+  ], fee);
+  key = MsgWithdrawResponse.decode(result.msgResponses[0].value).nextKey;
+} while (key.length > 0);
+```
 
 ### `MsgUpdateParams` — `updateParams`
 
@@ -172,14 +194,49 @@ const billing = client.liftedinit.billing.v1;
 | `leasesByProvider({ providerUuid, pagination, stateFilter })` |                       | `{ leases, pagination }`                                         |
 | `creditAccount({ tenant })` |                                                  | `{ creditAccount, balances, availableBalances }`                 |
 | `creditAddress({ tenant })` |                                                  | `{ creditAddress }` — derived bech32 address holding the credit. |
-| `withdrawableAmount({ leaseUuid })` |                                          | `{ amounts }`                                                    |
-| `providerWithdrawable({ providerUuid, pagination })` |                         | `{ amounts, leaseCount, pagination }` — loop until `pagination.nextKey` is empty, summing `amounts`. |
+| `withdrawableAmount({ leaseUuid })` |                                          | **Deprecated.** v2.5.0 returns an `Unimplemented` error; use `providerWithdrawable` or `streamsByProvider`. |
+| `providerWithdrawable({ providerUuid, pagination })` |                         | `{ amounts, leaseCount, pagination }` — paginated over the provider's streams; loop until `pagination.nextKey` is empty, summing `amounts`. |
+| `streamsByProvider({ providerUuid, pagination })` |                            | `{ streams, pagination }` — the streams paying a provider.       |
+| `streamsByTenant({ tenant, pagination })` |                                    | `{ streams, pagination }` — the streams a tenant pays.           |
 | `creditAccounts({ pagination })` |                                             | `{ creditAccounts, pagination }`                                 |
 | `leasesBySKU({ skuUuid, pagination, stateFilter })` |                          | `{ leases, pagination }`                                         |
 | `creditEstimate({ tenant })` |                                                 | `{ currentBalance, totalRatePerSecond, estimatedDurationSeconds, activeLeaseCount }` |
 | `leaseByCustomDomain({ customDomain })` |                                      | `{ lease, serviceName }` — the item that claims the FQDN.        |
 
 `stateFilter` is a `LeaseState` enum value; `LEASE_STATE_UNSPECIFIED` (or omitting it) returns leases in any state.
+
+`providerWithdrawable`'s `leaseCount` is summed per stream, so a lease priced in several denoms is counted once per denom.
+
+## Settlement streams
+
+A **stream** aggregates every `ACTIVE` lease a tenant holds with a provider in one denom. The chain settles accrual once per stream, so the cost of a withdrawal depends on the number of streams, not the number of leases. `streamsByProvider` and `streamsByTenant` return `Stream` values:
+
+| Field           | Type          | Notes                                            |
+| --------------- | ------------- | ------------------------------------------------ |
+| `providerUuid`  | `string`      | Provider being paid.                             |
+| `tenant`        | `string`      | Tenant whose credit account pays the stream.     |
+| `denom`         | `string`      | Denomination the stream accrues in.              |
+| `state`         | `StreamState` | The stream's settlement aggregate, below.        |
+
+`StreamState` fields:
+
+| Field            | Type                | Notes                                                                                                         |
+| ---------------- | ------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `rate`           | `string` (integer)  | Summed per-second rate of the stream's active leases in this denom.                                           |
+| `lastSettledAt`  | `Date`              | Time up to which accrual has been settled.                                                                    |
+| `leaseCount`     | `bigint`            | Number of active leases contributing to `rate`.                                                               |
+| `exhaustedAt`    | `Date \| undefined` | Set when a settlement found the tenant's credit exhausted. The stream stops accruing and its leases are closed. |
+| `remainder`      | `string` (integer)  | Sub-unit accrual carried to the next settlement, in denom units × nanoseconds; always below 1,000,000,000.     |
+| `arrears`        | `string` (integer)  | Whole units owed on top of the accrual since `lastSettledAt`; paid and cleared by the next settlement.         |
+
+`Lease.lastSettledAt` is deprecated: the chain never sets it, so it is now `Date | undefined`. Read `Stream.state.lastSettledAt` instead.
+
+### Events
+
+The SDK does not decode events, but two changes in v2.5.0 affect anyone subscribing to them:
+
+- `lease_auto_closed` is now a **block event** emitted at the end of a block, not part of a transaction result. Subscribe with `tm.event='NewBlockEvents'`.
+- `provider_withdraw` is no longer emitted. A withdrawal emits one `stream_settled` per stream that paid out, then one `batch_withdraw` summary.
 
 ## Module parameters
 
@@ -248,9 +305,16 @@ await client.signAndBroadcast(tenantAddress, [
   }),
 ], fee);
 
-// 6. Later: provider withdraws accrued funds
+// 6. Later: provider withdraws what its streams have accrued (first page;
+//    see MsgWithdraw above for the paging loop)
 await client.signAndBroadcast(providerAddress, [
-  composer.withdraw({ sender: providerAddress, leaseUuids: [leaseUuid] }),
+  composer.withdraw({
+    sender: providerAddress,
+    leaseUuids: [],
+    providerUuid: PROVIDER_UUID,
+    limit: BigInt(100),
+    key: new Uint8Array(),
+  }),
 ], fee);
 ```
 
@@ -259,3 +323,5 @@ await client.signAndBroadcast(providerAddress, [
 - Proto: [`proto/liftedinit/billing/v1/`](../../proto/liftedinit/billing/v1/)
 - Generated code: [`src/codegen/liftedinit/billing/v1/`](../../src/codegen/liftedinit/billing/v1/)
 - Unit tests (custom domain semantics): [`__tests__/billing.custom_domain.test.ts`](../../__tests__/billing.custom_domain.test.ts)
+- Unit tests (withdrawal pagination): [`__tests__/billing.withdraw_pagination.test.ts`](../../__tests__/billing.withdraw_pagination.test.ts)
+- Unit tests (settlement streams): [`__tests__/billing.streams.test.ts`](../../__tests__/billing.streams.test.ts)
