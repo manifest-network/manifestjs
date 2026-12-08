@@ -325,3 +325,4 @@ await client.signAndBroadcast(providerAddress, [
 - Unit tests (custom domain semantics): [`__tests__/billing.custom_domain.test.ts`](../../__tests__/billing.custom_domain.test.ts)
 - Unit tests (withdrawal pagination): [`__tests__/billing.withdraw_pagination.test.ts`](../../__tests__/billing.withdraw_pagination.test.ts)
 - Unit tests (settlement streams): [`__tests__/billing.streams.test.ts`](../../__tests__/billing.streams.test.ts)
+- E2E tests (leases, streams, withdrawal paging against a live chain): [`starship/__tests__/billing.group.test.ts`](../../starship/__tests__/billing.group.test.ts)

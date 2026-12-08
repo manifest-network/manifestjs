@@ -58,14 +58,20 @@ export const createAminoWallet = (mnemonic: string, prefix: string) =>
   Secp256k1HdWallet.fromMnemonic(mnemonic, { prefix });
 
 export async function initChain(chainId: string) {
-  const { chainInfo, getCoin, getRpcEndpoint, creditFromFaucet } =
-    useChain(chainId);
+  const {
+    chainInfo,
+    getCoin,
+    getRpcEndpoint,
+    getRestEndpoint,
+    creditFromFaucet,
+  } = useChain(chainId);
 
   const denom = (await getCoin()).base;
   const prefix = chainInfo.chain.bech32_prefix;
   const rpcEndpoint = await getRpcEndpoint();
+  const restEndpoint = await getRestEndpoint();
 
-  return { denom, prefix, rpcEndpoint, creditFromFaucet };
+  return { denom, prefix, rpcEndpoint, restEndpoint, creditFromFaucet };
 }
 
 // Check that the POA Admin is the expected address
