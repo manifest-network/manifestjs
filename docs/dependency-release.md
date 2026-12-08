@@ -104,8 +104,10 @@ requirements.
    bytes with OIDC/provenance. Existing versions are rejected.
 3. The verifier installs the public package without lifecycle scripts and runs
    `npm audit signatures --json --include-attestations` with the pinned npm CLI.
-   Installation and verification retry together for up to 12 attempts with
-   10-second pauses, requesting fresh registry metadata. Publication is never
+   Installation and verification retry together for up to 60 attempts with
+   10-second pauses (about ten minutes), requesting fresh registry metadata.
+   The window was 12 attempts until the ManifestJS 4.0.0 run exhausted it
+   seconds before the registry served the version. Publication is never
    retried, and exhausted or permanent verification failures still fail the job.
    It applies policy to those **cryptographically verified bundles**, checking the
    artifact SHA-512, package/version, GitHub certificate workflow/source/ref/SHA,

@@ -18,6 +18,7 @@ import {
   assertPackedManifest,
   assertReleaseContext,
   repository,
+  verificationRetry,
   verifyPublishedArtifact,
   workflow,
 } from "./release.mjs";
@@ -344,6 +345,21 @@ test("post-publication verification recovers from unavailable versions and delay
   assert.deepEqual(audit, verifiedAudit);
   assert.deepEqual(calls, ["install", "install", "audit", "install", "audit"]);
   assert.equal(waits, 2);
+});
+
+test("post-publication verification waits long enough for registry propagation", () => {
+  const { attempts, pauseMs } = verificationRetry;
+  assert.ok(Number.isInteger(attempts) && attempts > 0);
+  assert.ok(Number.isInteger(pauseMs) && pauseMs > 0);
+  // The 4.0.0 release needed a little over two minutes; the earlier window of
+  // 12 attempts with 10-second pauses gave up just short of that.
+  const windowMs = (attempts - 1) * pauseMs;
+  assert.ok(
+    windowMs >= 5 * 60_000,
+    `Verification retries for only ${windowMs / 1000}s`
+  );
+  // Bounded, so a permanent failure still fails the job in reasonable time.
+  assert.ok(windowMs <= 30 * 60_000);
 });
 
 test("post-publication verification exhausts installation retries without publishing", async () => {
